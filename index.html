@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ぷらぷらさんぽ</title>
+<meta name="description" content="散歩ルートを地図に描いて、そのとおり歩けているか確認するアプリ">
+<meta name="theme-color" content="#17352b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="edit">
+<div id="app">
+  <header>
+    <h1>ぷらぷらさんぽ</h1>
+    <div class="tabs" role="group" aria-label="モード">
+      <button id="tabEdit" aria-pressed="true">つくる</button>
+      <button id="tabWalk" aria-pressed="false">あるく</button>
+    </div>
+    <button id="btnMenu" class="quiet" aria-haspopup="dialog">メニュー</button>
+  </header>
+
+  <main>
+    <div id="mapBox">
+      <canvas id="map" tabindex="0" aria-label="地図。矢印キーで移動、プラスとマイナスで拡大縮小"></canvas>
+      <div class="mapBtns">
+        <button id="btnHeading" aria-pressed="false">
+          <svg id="needle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l4 10H8z" fill="#d3145a"/><path d="M12 22l4-10H8z" fill="#8b9a92"/></svg>
+          <span id="headingLabel">北が上</span>
+        </button>
+        <button id="btnIn" aria-label="拡大">＋</button>
+        <button id="btnOut" aria-label="縮小">−</button>
+        <button id="btnLocate" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>現在地</span>
+        </button>
+      </div>
+      <div id="toast" role="status" hidden><span></span><button hidden></button></div>
+      <div id="credit"><span class="nw">出典：</span><span id="creditBody"><span class="nw"><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（地理院タイル）</a>に</span></span><wbr><span class="nw">ルート等を追記</span></div>
+    </div>
+
+    <section id="panel">
+      <div id="editPanel">
+        <label class="nameRow"><span>ルート名</span><input id="routeName" maxlength="60" autocomplete="off"></label>
+        <p id="editHint"></p>
+        <div class="row" id="fixBar">
+          <button id="btnFix" class="main">完了</button>
+          <button id="btnFit">全体を表示</button>
+        </div>
+        <dl class="stats" id="editStats">
+          <div><dt>距離</dt><dd id="sDist"></dd></div>
+          <div><dt>かかる時間</dt><dd id="sTime"></dd></div>
+          <div><dt>曲がり角</dt><dd id="sTurn"></dd></div>
+        </dl>
+        <div class="row" id="pointBar" hidden>
+          <button id="btnMemo">地点メモ</button>
+          <button id="btnRework">ここから区間を描き直す</button>
+          <button id="btnCut">ここより先を消す</button>
+          <button id="btnDelPoint">この点を削除</button>
+          <button id="btnDesel" class="quiet">選択をやめる</button>
+        </div>
+        <div class="row" id="editBar">
+          <button id="btnUndo">元に戻す</button>
+          <button id="btnRedo">やり直す</button>
+          <button id="btnFree" aria-pressed="false">なぞって描く</button>
+        </div>
+        <div class="row" id="shapeBar">
+          <button id="btnBack">同じ道で帰る（往復）</button>
+          <button id="btnReverse">向きを逆にする</button>
+        </div>
+        <div class="row" id="reworkBar" hidden>
+          <button id="btnRwOk" class="main">決定</button>
+          <button id="btnRwFree" aria-pressed="false">なぞって描く</button>
+          <button id="btnRwBack">1つ戻す</button>
+          <button id="btnRwCancel" class="quiet">やめる</button>
+        </div>
+      </div>
+
+      <div id="walkPanel" hidden>
+        <div id="status" data-s="idle" aria-live="polite">
+          <svg id="statusArrow" viewBox="0 0 24 24" hidden aria-hidden="true"><path d="M12 2l7 19-7-5-7 5z" fill="currentColor"/></svg>
+          <div><strong id="statusMain"></strong><span id="statusSub"></span></div>
+        </div>
+        <div id="gapNote" role="status" hidden><span id="gapText"></span><button id="btnGapMark">通ったことにする</button><button id="btnGapClose" class="quiet">閉じる</button></div>
+        <div id="strip"><canvas id="stripCv" role="img"></canvas>
+          <p class="legend"><i class="k done"></i>通った <i class="k todo"></i>まだ通っていない</p></div>
+        <dl class="stats">
+          <div><dt id="wRatioL">通った割合</dt><dd id="wRatio"></dd></div>
+          <div><dt id="wLeftL">ゴールまで</dt><dd id="wLeft"></dd><small id="wEta"></small></div>
+          <div><dt>経過時間</dt><dd id="wTime"></dd></div>
+        </dl>
+        <div class="row">
+          <button id="btnStart" class="main">散歩をはじめる</button>
+          <button id="btnNoRoute">ルートなしで歩く</button>
+          <button id="btnPause" hidden>一時停止</button>
+          <button id="btnFinish" hidden>散歩を終える</button>
+        </div>
+      </div>
+
+      <div id="replayPanel" hidden>
+        <p class="rpTitle"><b id="rpName"></b> <small id="rpDate"></small></p>
+        <input type="range" id="rpSeek" min="0" max="1000" value="0" aria-label="再生位置">
+        <dl class="stats">
+          <div><dt>経過時間</dt><dd id="rpTime"></dd></div>
+          <div><dt>歩いた距離</dt><dd id="rpDist"></dd></div>
+          <div id="rpRatioBox"><dt>通った割合</dt><dd id="rpRatio"></dd></div>
+        </dl>
+        <div class="row">
+          <button id="rpPlay" class="main">再生</button>
+          <select id="rpRate" aria-label="再生の速さ">
+            <option value="s15">15秒で最後まで</option><option value="s30" selected>30秒で最後まで</option><option value="s60">60秒で最後まで</option>
+            <option value="x10">10倍</option><option value="x30">30倍</option><option value="x60">60倍</option><option value="x120">120倍</option><option value="x300">300倍</option>
+          </select>
+          <button id="rpClose">再生を終える</button>
+        </div>
+      </div>
+
+      <div id="sumPanel" hidden>
+        <p class="rpTitle"><b>おつかれさまでした</b> <small id="smName"></small></p>
+        <dl class="stats">
+          <div><dt>歩いた距離</dt><dd id="smDist"></dd></div>
+          <div><dt>歩いた時間</dt><dd id="smTime"></dd></div>
+        </dl>
+        <dl class="stats">
+          <div><dt>平均の速さ</dt><dd id="smSpeed"></dd></div>
+          <div id="smRatioBox"><dt>通った割合</dt><dd id="smRatio"></dd></div>
+        </dl>
+        <div class="row">
+          <button id="smPlay" class="main">再生</button>
+          <button id="smSave">ファイルで保存</button>
+          <button id="smClose">閉じる</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlgMenu" aria-labelledby="mT">
+  <div class="dh"><h2 id="mT">メニュー</h2><button data-close class="quiet">閉じる</button></div>
+  <nav class="menu">
+    <button data-open="dlgRoutes">ルート一覧・新規作成</button>
+    <button data-open="dlgShare">共有・読み込み</button>
+    <button data-open="dlgHistory">散歩の記録</button>
+    <button data-open="dlgSettings">設定</button>
+    <button data-open="dlgAbout">使い方・地図の権利表示</button>
+  </nav>
+</dialog>
+
+<dialog id="dlgRoutes" aria-labelledby="rT">
+  <div class="dh"><h2 id="rT">ルート一覧</h2><button data-close class="quiet">閉じる</button></div>
+  <button id="btnNew" class="main">新しいルートをつくる</button>
+  <ul id="routeList" class="list"></ul>
+</dialog>
+
+<dialog id="dlgShare" aria-labelledby="sT">
+  <div class="dh"><h2 id="sT">共有・読み込み</h2><button data-close class="quiet">閉じる</button></div>
+  <h3>「<span id="shareName"></span>」をわたす</h3>
+  <p class="note">自宅から始まるルートは、自宅の場所も相手に伝わります。</p>
+  <div class="row">
+    <button id="btnShareFile" class="main">ファイルを送る</button>
+    <button id="btnShareLink">リンクをコピー</button>
+    <button id="btnShareQr">QRコードを表示</button>
+  </div>
+  <div id="qrBox" hidden>
+    <p id="qrMsg" hidden></p>
+    <canvas id="qrCv" role="img" aria-label="共有リンクのQRコード"></canvas>
+    <p class="note" id="qrNote"></p>
+  </div>
+  <div class="row">
+    <button id="btnGpx">ファイルで保存（GPX）</button>
+    <button id="btnGeo">地図ソフト用に保存（GeoJSON）</button>
+  </div>
+  <p class="note">ふつうはGPXを選んでください。多くの散歩・ランニング・登山アプリで開けます。GeoJSONは地図の専門ソフト向けです。</p>
+  <p class="note" id="linkNote"></p>
+  <h3>もらったルートを読み込む</h3>
+  <label class="file">ルートのファイルを読み込む<input type="file" id="fileIn"></label>
+  <p class="note">いまのルートは消えず、一覧に追加されます。PCでは地図へのドラッグ＆ドロップでも読み込めます。</p>
+</dialog>
+
+<dialog id="dlgHistory" aria-labelledby="hT">
+  <div class="dh"><h2 id="hT">散歩の記録</h2><button data-close class="quiet">閉じる</button></div>
+  <ul id="historyList" class="list"></ul>
+</dialog>
+
+<dialog id="dlgSettings" aria-labelledby="eT">
+  <div class="dh"><h2 id="eT">設定</h2><button data-close class="quiet">閉じる</button></div>
+  <form id="settings" class="form">
+    <label>地図の種類<select name="layer"><option value="std">標準地図</option><option value="pale">淡色地図（ルートが見やすい）</option><option value="seamlessphoto">航空写真</option></select></label>
+    <label>ルートからはみ出してよい幅<select name="tolerance"><option value="15">左右15m（きびしめ）</option><option value="25">左右25m（標準）</option><option value="40">左右40m（ビル街・山道）</option></select></label>
+    <label>歩く速さ（時速 km、2〜6）<input type="number" name="speed" min="2" max="6" step="0.5" inputmode="decimal"></label>
+    <label class="ck"><input type="checkbox" name="voice">曲がり角などを声で案内する</label>
+    <label>曲がり角の予告<select name="lead">
+      <optgroup label="速さに合わせる"><option value="s15">15秒前</option><option value="s30">30秒前（標準）</option><option value="s45">45秒前</option><option value="s60">1分前</option></optgroup>
+      <optgroup label="距離で決める"><option value="m20">20m手前</option><option value="m30">30m手前</option><option value="m50">50m手前</option><option value="m100">100m手前</option><option value="m150">150m手前</option></optgroup>
+    </select></label>
+    <label class="ck"><input type="checkbox" name="twice">曲がる直前にもう一度知らせる</label>
+    <p class="note" id="leadNote"></p>
+    <label class="ck"><input type="checkbox" name="alarm">外れたら音と振動で知らせる</label>
+    <label class="ck"><input type="checkbox" name="recenter">散歩中に地図を動かしても、15秒たつと現在地に戻す</label>
+    <label class="ck"><input type="checkbox" name="wake">散歩中は画面を消さない</label>
+    <label class="ck"><input type="checkbox" name="track">実際に通った跡を地図に表示する</label>
+    <button type="button" id="btnReset">設定を最初の状態に戻す</button>
+  </form>
+</dialog>
+
+<dialog id="dlgAbout" aria-labelledby="aT">
+  <div class="dh"><h2 id="aT">使い方・地図の権利表示</h2><button data-close class="quiet">閉じる</button></div>
+  <h3>使い方</h3>
+  <ol>
+    <li>「つくる」で地図を順にタップすると、ルートの線がのびます。点は動かせます。線の途中の小さな丸を動かすと点が増えます。</li>
+    <li>途中を直すときは、線のすぐ近くをタップすると、その場所に点が入ります。点をタップして選ぶと、そのあとに点を足す、そこから先を消す、2つの点の間を描き直す、ができます。</li>
+    <li>できあがったら「完了」を押すと、線を誤って動かさないように固定されます。直すときは「編集する」を押します。</li>
+    <li>「あるく」で「散歩をはじめる」を押すと、現在地が中央に出ます。</li>
+    <li>通った道は青、まだの道は赤（矢印つき）です。外れても、ルートに戻れば続きから記録します。</li>
+    <li>「ゴールまで」の下には、あと何分か、何時ごろ着くかの目安が出ます。歩いている速さから計算します。</li>
+    <li>ルートを決めずに歩くときは、「あるく」で「ルートなしで歩く」を押します。通った跡と距離だけを記録します。</li>
+    <li>「散歩の記録」から、通った跡の再生（「30秒で最後まで」や10〜300倍）とGPXファイルでの保存ができます。跡を残すのは新しい50件までです。散歩を終えたときにも、まとめと一緒に再生や保存ができます。</li>
+    <li>ルートや記録を削除しても、一覧の画面を閉じるまでは「取り消す」で戻せます。</li>
+    <li>「共有・読み込み」の「QRコードを表示」で、相手のスマホのカメラで読み取ってもらってルートを渡せます。点が多いルートは、QRコード用にだけ線を少しまとめます（ずれは最大約10m。手元のルートは変わりません）。</li>
+  </ol>
+  <h3>散歩中のご注意</h3>
+  <ul>
+    <li>トンネルなどで現在地が20秒以上届かないと、「現在地が届いていません」と出て、判定を休みます。戻ると続きから記録し、途中の区間が長いときは「通ったことにする」か確かめます（このお知らせは、押すか閉じるまで残ります）。</li>
+    <li>画面を消したり別のアプリを使うと、現在地の記録が止まります。</li>
+    <li>歩きながらの画面操作は危険です。立ち止まって確認してください。</li>
+    <li>このアプリは徒歩での散歩用です。自転車などの運転中に、スマホを手に持って通話したり、画面を見つめたりすることは道路交通法で禁止されています。運転中は使わず、必要なときは安全な場所に止まって確認してください（<a href="https://www.npa.go.jp/bureau/traffic/keitai/info.html" target="_blank" rel="noopener">警察庁の案内</a>）。通行止めや一方通行などの判断もしません。</li>
+    <li>線は手で描いたものです。通れない道や私有地がないか、現地の状況を優先してください。</li>
+  </ul>
+  <h3>データの扱い</h3>
+  <p>ルートや位置の記録は、この端末のブラウザ内だけに保存します。このアプリが外部へ送ることはありません。ただし地図の画像は国土地理院から読み込むため、表示した範囲は国土地理院のサーバーに伝わります。</p>
+  <h3>地図の出典</h3>
+  <p>地図は<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院の地理院タイル</a>（標準地図・淡色地図・全国最新写真）を読み込み、ルートや現在地を追記して表示しています。写真の一部は GRUS画像（© Axelspace）です。</p>
+  <p>このアプリは国土地理院が作成・保証するものではありません。「地理院地図」「地理院タイル」は国土地理院の登録商標です。</p>
+  <h3>地図を紙や画像にして使うとき</h3>
+  <p>このアプリは、画面で見て使うためのものです。画面を紙や画像にして使う場合は、次の点を<strong>使う方ご自身で</strong>確認してください。</p>
+  <ul>
+    <li>自分や家族、10人程度までの仲間内で使う範囲は、私的利用とされています。</li>
+    <li>不特定多数への配布、販売、ネットへの掲載には、測量法にもとづく承認申請が必要な場合があります。申請は、配布や掲載をする方が行います。くわしくは<a href="https://www.gsi.go.jp/LAW/2930-index.html" target="_blank" rel="noopener">国土地理院の利用手続</a>をご覧ください。</li>
+    <li>地図の右下にある出典の表示は、切り取ったり隠したりしないでください。</li>
+  </ul>
+  <h3>使用ライブラリ</h3>
+  <p>共有リンクのQRコードは、<a href="https://github.com/kazuhikoarase/qrcode-generator" target="_blank" rel="noopener">QR Code Generator for JavaScript</a>（qrcode-generator 2.0.4、Copyright © 2009 Kazuhiko Arase、MITライセンス）で作っています。それ以外は外部ライブラリを使わず、地図表示を含め、自作のJavaScriptとブラウザの標準機能で動いています。</p>
+  <p>QRコードは株式会社デンソーウェーブの登録商標です。</p>
+</dialog>
+
+<dialog id="dlgAsk" aria-labelledby="askT">
+  <form method="dialog">
+    <h2 id="askT"></h2>
+    <p id="askB"></p>
+    <input id="askI" maxlength="60" aria-labelledby="askT" autocomplete="off">
+    <div class="row end"><button type="button" id="askNo">やめる</button><button value="ok" id="askOk" class="main"></button></div>
+  </form>
+</dialog>
+
+<!-- 画面には出さず、ブラウザの機能で紙にしたときだけ載る注意書き -->
+<p id="paperNote">この地図は国土地理院の地理院タイルにルート等を追記したものです。不特定多数への配布・販売・ネット掲載には、測量法にもとづく承認申請が必要な場合があります。配布や掲載をする方ご自身で、国土地理院の利用手続（https://www.gsi.go.jp/LAW/2930-index.html）を確認してください。</p>
+
+<script src="js/geo.js"></script>
+<script src="js/map.js"></script>
+<script src="js/io.js"></script>
+<script src="third_party/qrcode-generator/qrcode.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

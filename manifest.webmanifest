@@ -1,0 +1,11 @@
+{
+  "name": "ぷらぷらさんぽ",
+  "short_name": "ぷらぷらさんぽ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "ja",
+  "background_color": "#f1f4ef",
+  "theme_color": "#17352b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
